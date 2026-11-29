@@ -1,5 +1,5 @@
 // Serves this game's files from where its GitHub project publishes them, so the game runs on this site instead of sending you elsewhere.
-const CFG = {"base": "https://raw.githubusercontent.com/linkawaken1979-alt/Tyrone-vs-cops-web/1357be1b12b6532a643a3cb0e479b7741c324dce/", "start": "", "rewrite": null, "isolate": false, "patches": null, "overrides": null, "id": "tyrone"};
+const CFG = {"base": "https://sideeffectswasm.pages.dev/", "start": "", "rewrite": null, "isolate": true, "patches": null, "overrides": null, "id": "sideeffects"};
 const BASE = CFG.base;
 const SHIM = "(function(){var P=" + JSON.stringify(CFG.id + ":") + ";var F=IDBFactory.prototype,op=F.open,del=F.deleteDatabase,dbs=F.databases;F.open=function(n){var a=[].slice.call(arguments);a[0]=P+n;return op.apply(this,a)};F.deleteDatabase=function(n){var a=[].slice.call(arguments);a[0]=P+n;return del.apply(this,a)};if(dbs)F.databases=function(){return dbs.call(this).then(function(l){return l.filter(function(d){return d.name.indexOf(P)===0}).map(function(d){return{name:d.name.slice(P.length),version:d.version}})})}})();";
 
