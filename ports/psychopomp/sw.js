@@ -26,7 +26,7 @@ async function serve(req, rel) {
   const url = (CFG.overrides && CFG.overrides[rel]) || (BASE + rel.split("/").map(encodeURIComponent).join("/"));
   const range = req.headers.get("range");
   let cache = null;
-  try { cache = await caches.open("proxy2-" + SCOPE_PATH); } catch (e) {}
+  try { cache = await caches.open("proxy3-" + SCOPE_PATH); } catch (e) {}
   if (cache && !range) { const hit = await cache.match(url); if (hit) return wants(rel) ? rewritten(hit, rel) : finish(hit, rel, true); }
   let res, len = 0, buf = null;
   for (let attempt = 0; attempt < 5; attempt++) {              /* a dropped connection is retried, and files under 64 MB are read in full before they are handed over, so a reset halfway never reaches the game */
@@ -39,7 +39,7 @@ async function serve(req, rel) {
     } catch (err) { res = null; buf = null; if (attempt === 4) return new Response("Could not load " + rel, { status: 502 }); await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
   }
   if (!res) return new Response("Could not load " + rel, { status: 502 });
-  if (buf) res = new Response(buf, { status: res.status, headers: res.headers });
+  if (buf) { const hh = new Headers(res.headers); hh.set("content-length", String(buf.byteLength)); res = new Response(buf, { status: res.status, headers: hh }); }   /* the real length: the host's may be that of the compressed copy */
   if (cache && !range && res.status === 200 && len && len < 6 * 1048576) { try { await cache.put(url, res.clone()); } catch (e) {} }
   if (res.status === 200 && wants(rel) && len < 8 * 1048576) return rewritten(res, rel);
   return finish(res, rel, false);

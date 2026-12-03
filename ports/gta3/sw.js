@@ -1,5 +1,5 @@
 // Serves this game's files from where its GitHub project publishes them, so the game runs on this site instead of sending you elsewhere.
-const CFG = {"base": "https://raw.githubusercontent.com/woahhcrackers/GTA3Web/264fea0f6eca92f083f858b3042e3681ddd49bf2/", "start": "", "rewrite": null, "isolate": false, "patches": null, "overrides": null, "id": "gta3"};
+const CFG = {"base": "https://raw.githubusercontent.com/woahhcrackers/GTA3Web/264fea0f6eca92f083f858b3042e3681ddd49bf2/", "start": "", "rewrite": null, "isolate": false, "patches": null, "overrides": null, "id": "gta3", "stream": true};
 const BASE = CFG.base;
 const GH = {"repo": "woahhcrackers/gta3web", "pre": ""};
 const SHIM = "(function(){var P=" + JSON.stringify(CFG.id + ":") + ";var F=IDBFactory.prototype,op=F.open,del=F.deleteDatabase,dbs=F.databases;F.open=function(n){var a=[].slice.call(arguments);a[0]=P+n;return op.apply(this,a)};F.deleteDatabase=function(n){var a=[].slice.call(arguments);a[0]=P+n;return del.apply(this,a)};if(dbs)F.databases=function(){return dbs.call(this).then(function(l){return l.filter(function(d){return d.name.indexOf(P)===0}).map(function(d){return{name:d.name.slice(P.length),version:d.version}})})}})();";
@@ -26,7 +26,7 @@ async function serve(req, rel) {
   const url = (CFG.overrides && CFG.overrides[rel]) || (BASE + rel.split("/").map(encodeURIComponent).join("/"));
   const range = req.headers.get("range");
   let cache = null;
-  try { cache = await caches.open("proxy2-" + SCOPE_PATH); } catch (e) {}
+  try { cache = await caches.open("proxy3-" + SCOPE_PATH); } catch (e) {}
   if (cache && !range) { const hit = await cache.match(url); if (hit) return wants(rel) ? rewritten(hit, rel) : finish(hit, rel, true); }
   let res, len = 0, buf = null;
   for (let attempt = 0; attempt < 5; attempt++) {              /* a dropped connection is retried, and files under 64 MB are read in full before they are handed over, so a reset halfway never reaches the game */
@@ -34,12 +34,12 @@ async function serve(req, rel) {
       res = await fetch(url, range ? { headers: { Range: range } } : undefined);
       len = +res.headers.get("content-length") || 0;
       if (!res.ok && res.status !== 206) { if (res.status === 404 || attempt === 4) break; await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); continue; }
-      if (len && len < 64 * 1048576) buf = await res.arrayBuffer();
+      if (!CFG.stream && len && len < 64 * 1048576) buf = await res.arrayBuffer();
       break;
     } catch (err) { res = null; buf = null; if (attempt === 4) return new Response("Could not load " + rel, { status: 502 }); await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
   }
   if (!res) return new Response("Could not load " + rel, { status: 502 });
-  if (buf) res = new Response(buf, { status: res.status, headers: res.headers });
+  if (buf) { const hh = new Headers(res.headers); hh.set("content-length", String(buf.byteLength)); res = new Response(buf, { status: res.status, headers: hh }); }   /* the real length: the host's may be that of the compressed copy */
   if (cache && !range && res.status === 200 && len && len < 6 * 1048576) { try { await cache.put(url, res.clone()); } catch (e) {} }
   if (res.status === 200 && wants(rel) && len < 8 * 1048576) return rewritten(res, rel);
   return finish(res, rel, false);

@@ -1,5 +1,5 @@
 // Serves this game's files from where its GitHub project publishes them, so the game runs on this site instead of sending you elsewhere.
-const CFG = {"base": "https://raw.githubusercontent.com/Reeyuki/PlagueIncEvolved/79306ef07b5456ebdc6d25dc023aa61184c1ae27/", "start": "", "rewrite": null, "isolate": false, "patches": null, "overrides": null, "id": "plagueinc"};
+const CFG = {"base": "https://raw.githubusercontent.com/Reeyuki/PlagueIncEvolved/79306ef07b5456ebdc6d25dc023aa61184c1ae27/", "start": "", "rewrite": null, "isolate": false, "patches": [{"file": "index.html", "find": "const baseBuild = \"https://cdn.jsdelivr.net/gh/Reeyuki/PlagueIncEvolved/Build/\";", "replace": "const baseBuild = new URL(\"Build/\", location.href).href;"}, {"file": "index.html", "find": "const base = \"https://cdn.jsdelivr.net/gh/Reeyuki/PlagueIncEvolved/\";", "replace": "const base = new URL(\"./\", location.href).href;"}], "overrides": null, "id": "plagueinc"};
 const BASE = CFG.base;
 const GH = {"repo": "reeyuki/plagueincevolved", "pre": ""};
 const SHIM = "(function(){var P=" + JSON.stringify(CFG.id + ":") + ";var F=IDBFactory.prototype,op=F.open,del=F.deleteDatabase,dbs=F.databases;F.open=function(n){var a=[].slice.call(arguments);a[0]=P+n;return op.apply(this,a)};F.deleteDatabase=function(n){var a=[].slice.call(arguments);a[0]=P+n;return del.apply(this,a)};if(dbs)F.databases=function(){return dbs.call(this).then(function(l){return l.filter(function(d){return d.name.indexOf(P)===0}).map(function(d){return{name:d.name.slice(P.length),version:d.version}})})}})();";
@@ -25,8 +25,16 @@ self.addEventListener("fetch", (e) => {
 async function serve(req, rel) {
   const url = (CFG.overrides && CFG.overrides[rel]) || (BASE + rel.split("/").map(encodeURIComponent).join("/"));
   const range = req.headers.get("range");
+  if (range && /\.(webm|mp4)$/i.test(rel)) {            /* GitHub hides Content-Range from other sites, so a video asked for in pieces never plays (and the game waits for its intro): fetch it whole and cut the piece here */
+    const whole = await fetch(url);
+    if (whole.ok) {
+      const data = await whole.arrayBuffer(), m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+      const from = m[1] ? +m[1] : 0, to = Math.min(m[2] ? +m[2] : data.byteLength - 1, data.byteLength - 1);
+      return new Response(data.slice(from, to + 1), { status: 206, headers: { "Content-Type": TYPES[rel.split(".").pop().toLowerCase()] || "video/webm", "Content-Range": "bytes " + from + "-" + to + "/" + data.byteLength, "Content-Length": String(to - from + 1), "Accept-Ranges": "bytes" } });
+    }
+  }
   let cache = null;
-  try { cache = await caches.open("proxy2-" + SCOPE_PATH); } catch (e) {}
+  try { cache = await caches.open("proxy3-" + SCOPE_PATH); } catch (e) {}
   if (cache && !range) { const hit = await cache.match(url); if (hit) return wants(rel) ? rewritten(hit, rel) : finish(hit, rel, true); }
   let res, len = 0, buf = null;
   for (let attempt = 0; attempt < 5; attempt++) {              /* a dropped connection is retried, and files under 64 MB are read in full before they are handed over, so a reset halfway never reaches the game */
@@ -39,7 +47,7 @@ async function serve(req, rel) {
     } catch (err) { res = null; buf = null; if (attempt === 4) return new Response("Could not load " + rel, { status: 502 }); await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
   }
   if (!res) return new Response("Could not load " + rel, { status: 502 });
-  if (buf) res = new Response(buf, { status: res.status, headers: res.headers });
+  if (buf) { const hh = new Headers(res.headers); hh.set("content-length", String(buf.byteLength)); res = new Response(buf, { status: res.status, headers: hh }); }   /* the real length: the host's may be that of the compressed copy */
   if (cache && !range && res.status === 200 && len && len < 6 * 1048576) { try { await cache.put(url, res.clone()); } catch (e) {} }
   if (res.status === 200 && wants(rel) && len < 8 * 1048576) return rewritten(res, rel);
   return finish(res, rel, false);
