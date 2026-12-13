@@ -1,5 +1,5 @@
 // Serves this game's files from where its GitHub project publishes them, so the game runs on this site instead of sending you elsewhere.
-const CFG = {"base": "https://raw.githubusercontent.com/AlexBoops/ddlc-plus-port/edece889f65f774ef072dc462a578ed05d62c1b1/", "start": "", "rewrite": null, "isolate": false, "patches": [{"file": "index.html", "find": "streamingAssetsUrl: \"StreamingAssets\",", "replace": "streamingAssetsUrl: \"StreamingAssets\", decompressionFallback: true,"}], "overrides": null, "lfs": null, "parts": {"Build/DokiDokiLiteratureClubPlus-Port.data.unityweb": 10, "StreamingAssets/AssetBundles/WebGL/bgm-coarse.cy": 3, "StreamingAssets/AssetBundles/WebGL/bgm-ddlcplus-coarse.cy": 2, "StreamingAssets/AssetBundles/WebGL/end_text.cy": 4, "StreamingAssets/AssetBundles/WebGL/gallery_images.cy": 8, "StreamingAssets/AssetBundles/WebGL/gallery_thumbnails.cy": 2, "StreamingAssets/AssetBundles/WebGL/gui.cy": 8, "StreamingAssets/AssetBundles/WebGL/poem_special.cy": 2}, "gzpatch": {"Build/DokiDokiLiteratureClubPlus-Port.framework.js.unityweb": [{"find": "function getSync(u){", "replace": "function getSync(u){u=(function(x){x=x.replace(/\\.part0*(\\d+)$/,\".part$1\");var k=x.indexOf(\"StreamingAssets/\");return k<0?x:\"https://raw.githubusercontent.com/AlexBoops/ddlc-plus-port/edece889f65f774ef072dc462a578ed05d62c1b1/\"+encodeURI(decodeURI(x.slice(k)))})(u);"}]}, "id": "ddlcplus"};
+const CFG = {"base": "", "start": "", "rewrite": null, "isolate": false, "patches": [{"file": "index.html", "find": "navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'all' });", "replace": ""}], "overrides": null, "lfs": null, "parts": null, "gzpatch": null, "zip": "/p/https/github.com/selenite-cc/ddlc-port/releases/download/1.0.0/ddlcplus.zip", "id": "ddlcplus"};
 const BASE = CFG.base;
 const SHIM = "(function(){var P=" + JSON.stringify(CFG.id + ":") + ";var F=IDBFactory.prototype,op=F.open,del=F.deleteDatabase,dbs=F.databases;F.open=function(n){var a=[].slice.call(arguments);a[0]=P+n;return op.apply(this,a)};F.deleteDatabase=function(n){var a=[].slice.call(arguments);a[0]=P+n;return del.apply(this,a)};if(dbs)F.databases=function(){return dbs.call(this).then(function(l){return l.filter(function(d){return d.name.indexOf(P)===0}).map(function(d){return{name:d.name.slice(P.length),version:d.version}})})}})();";
 
@@ -19,6 +19,7 @@ self.addEventListener("fetch", (e) => {
 });
 const VIDEOS = new Map();
 async function serve(req, rel) {
+  if (CFG.zip) return zipServe(rel);
   const url = (CFG.overrides && CFG.overrides[rel]) || (BASE + rel.split("/").map(encodeURIComponent).join("/"));
   const range = req.headers.get("range");
   if (CFG.parts && CFG.parts[rel] && !range) return joined(rel);
@@ -58,6 +59,74 @@ async function serve(req, rel) {
   if (!range && res.status === 200 && !buf && len >= 64 * 1048576 && res.body) res = resumable(res, srcUrl);
   if (res.status === 200 && wants(rel) && len < 8 * 1048576) return rewritten(res, rel);
   return finish(res, rel, false);
+}
+
+/* a game published as one .zip: read its file list from the end of the zip, then pull each file out with a ranged download */
+let ZIPIDX = null;
+const zipUrl = () => new URL(CFG.zip, location.origin).href;
+async function zget(a, b) {
+  for (let t = 0; ; t++) {
+    try { const r = await fetch(zipUrl(), { headers: { Range: "bytes=" + a + "-" + b } }); if (r.status === 206 || (r.status === 200 && a === 0)) return r; throw new Error("HTTP " + r.status); }
+    catch (e) { if (t >= 4) throw e; await new Promise((r) => setTimeout(r, 500 * (t + 1))); }
+  }
+}
+function zipIndex() {
+  return ZIPIDX || (ZIPIDX = (async () => {
+    const probe = await zget(0, 0), cr = /\/(\d+)/.exec(probe.headers.get("content-range") || ""); try { probe.body.cancel(); } catch (e) {}
+    if (!cr) throw new Error("zip size unknown");
+    const size = +cr[1], from = Math.max(0, size - 262144), tail = new Uint8Array(await (await zget(from, size - 1)).arrayBuffer()), tv = new DataView(tail.buffer);
+    let e = tail.length - 22; while (e >= 0 && tv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("no zip directory");
+    const count = tv.getUint16(e + 10, true), cdSize = tv.getUint32(e + 12, true), cdOff = tv.getUint32(e + 16, true);
+    const cd = cdOff >= from ? tail.subarray(cdOff - from, cdOff - from + cdSize) : new Uint8Array(await (await zget(cdOff, cdOff + cdSize - 1)).arrayBuffer());
+    const dv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), dec = new TextDecoder(), map = new Map();
+    let p = 0;
+    for (let i = 0; i < count && p + 46 <= cd.length; i++) {
+      const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
+      if (!name.endsWith("/")) map.set(name, { m: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), us: dv.getUint32(p + 24, true), off: dv.getUint32(p + 42, true), nl });
+      p += 46 + nl + el + cl;
+    }
+    return { map, size };
+  })().catch((err) => { ZIPIDX = null; throw err; }));
+}
+async function zipServe(rel) {
+  let idx; try { idx = await zipIndex(); } catch (err) { return new Response("Could not open the game: " + err.message, { status: 502 }); }
+  const e = idx.map.get(rel);
+  if (!e) return new Response("Not found", { status: 404 });
+  const open = async () => {
+    const r = await zget(e.off, Math.min(idx.size - 1, e.off + 30 + e.nl + 400 + e.cs - 1)), rd = r.body.getReader();
+    let head = new Uint8Array(0), skipTo = -1, pos = 0, left = e.cs;
+    const body = new ReadableStream({
+      async pull(c) {
+        for (;;) {
+          if (skipTo >= 0 && left <= 0) { c.close(); try { rd.cancel(); } catch (x) {} return; }
+          const { done, value } = await rd.read();
+          if (done) { if (left > 0) c.error(new Error("zip cut short")); else c.close(); return; }
+          let v = value;
+          if (skipTo < 0) {                       /* the file's own small header comes first: find out how long it is */
+            const m = new Uint8Array(head.length + v.length); m.set(head); m.set(v, head.length); head = m;
+            if (head.length < 30) continue;
+            const hv = new DataView(head.buffer); skipTo = 30 + hv.getUint16(26, true) + hv.getUint16(28, true);
+            v = head; pos = 0;
+          }
+          if (pos < skipTo) { const d = Math.min(skipTo - pos, v.length); v = v.subarray(d); pos += d; }
+          if (v.length > left) v = v.subarray(0, left);
+          left -= v.length;
+          if (v.length) { c.enqueue(v); return; }
+        }
+      },
+      cancel() { try { rd.cancel(); } catch (x) {} }
+    });
+    return e.m === 8 ? body.pipeThrough(new DecompressionStream("deflate-raw")) : body;
+  };
+  const h = new Headers({ "Content-Type": TYPES[(rel.split(".").pop() || "").toLowerCase()] || "application/octet-stream", "Content-Length": String(e.us) });
+  if (CFG.isolate) { h.set("Cross-Origin-Embedder-Policy", CFG.isolate === "credentialless" ? "credentialless" : "require-corp"); h.set("Cross-Origin-Opener-Policy", "same-origin"); }
+  if (e.us > 64 * 1048576) return new Response(await open(), { status: 200, headers: h });
+  let buf = null;
+  for (let t = 0; t < 4 && !buf; t++) { try { buf = await new Response(await open()).arrayBuffer(); } catch (err) { if (t === 3) return new Response("Could not load " + rel, { status: 502 }); await new Promise((r) => setTimeout(r, 500 * (t + 1))); } }
+  const res = new Response(buf, { status: 200, headers: h });
+  return wants(rel) ? rewritten(res, rel) : res;
 }
 /* a big file the project stored as numbered pieces (name.part1 ... name.partN): hand it over as one */
 function joined(rel) {
