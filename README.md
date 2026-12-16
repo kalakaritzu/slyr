@@ -9,7 +9,6 @@ A library of nearly 300 browser games that run instantly, with no downloads, ins
 [Website](https://slyr.pages.dev/) · [Mirror](https://kalakaritzu.github.io/slyr/) · [Discord](https://discord.gg/m3xdMUfa4Z)
 
 ![Games](https://img.shields.io/badge/games-299-111113?style=flat-square)
-![Hosted](https://img.shields.io/badge/hosted%20on%20slyr-220%2B-111113?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Cloudflare%20Pages-111113?style=flat-square)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/m3xdMUfa4Z)
 
