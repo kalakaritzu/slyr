@@ -1,5 +1,5 @@
 // Serves this game's files from where its GitHub project publishes them, so the game runs on this site instead of sending you elsewhere.
-const CFG = {"base": "https://alexboops.github.io/bitlife-port/", "start": "", "rewrite": null, "isolate": true, "patches": null, "overrides": null, "lfs": null, "parts": null, "gzpatch": null, "zip": null, "id": "bitlife"};
+const CFG = {"base": "https://raw.githubusercontent.com/AlexBoops/bitlife-port/cb1994893bf36ecff2c0f0248899c4219fa1d314/", "start": "", "rewrite": null, "isolate": true, "patches": null, "overrides": null, "lfs": null, "parts": null, "gzpatch": null, "zip": null, "root": null, "alt": "https://alexboops.github.io/bitlife-port/", "id": "bitlife"};
 const BASE = CFG.base;
 const SHIM = "(function(){var P=" + JSON.stringify(CFG.id + ":") + ";var F=IDBFactory.prototype,op=F.open,del=F.deleteDatabase,dbs=F.databases;F.open=function(n){var a=[].slice.call(arguments);a[0]=P+n;return op.apply(this,a)};F.deleteDatabase=function(n){var a=[].slice.call(arguments);a[0]=P+n;return del.apply(this,a)};if(dbs)F.databases=function(){return dbs.call(this).then(function(l){return l.filter(function(d){return d.name.indexOf(P)===0}).map(function(d){return{name:d.name.slice(P.length),version:d.version}})})}})();";
 
@@ -9,8 +9,10 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   const req = e.request, u = new URL(req.url);
-  if (u.origin !== location.origin || !u.pathname.startsWith(SCOPE_PATH)) return;
-  let rel = decodeURIComponent(u.pathname.slice(SCOPE_PATH.length));
+  if (u.origin !== location.origin) return;
+  const root = CFG.root && CFG.root.find((p) => u.pathname.startsWith(p));   /* paths the game asks for from the site's top folder: found in its own folder instead */
+  if (!root && !u.pathname.startsWith(SCOPE_PATH)) return;
+  let rel = decodeURIComponent(root ? u.pathname.slice(1) : u.pathname.slice(SCOPE_PATH.length));
   rel = rel.split("/").filter((x, i, arr) => x !== "" || i === arr.length - 1).join("/");
   if (rel === "sw.js") return;
   if (rel === "" && CFG.start) { e.respondWith(Response.redirect(SCOPE + CFG.start, 302)); return; }
@@ -43,7 +45,8 @@ async function serve(req, rel) {
   let srcUrl = url;
   for (let attempt = 0; attempt < 5; attempt++) {              /* a dropped connection is retried, and files under 64 MB are read in full before they are handed over, so a reset halfway never reaches the game */
     try {
-      res = await fetch(url, range ? { headers: { Range: range } } : undefined);
+      const src = CFG.alt && attempt % 2 === 1 ? CFG.alt + rel.split("/").map(encodeURIComponent).join("/") : url;   /* a second copy of the game, tried when the first host cannot be reached */
+      res = await fetch(src, range ? { headers: { Range: range } } : undefined); srcUrl = src;
       len = +res.headers.get("content-length") || 0;
       if (!res.ok && res.status !== 206) { if (res.status === 404 || attempt === 4) break; await new Promise((r) => setTimeout(r, 400 * (attempt + 1))); continue; }
       if (len && len < 64 * 1048576) buf = await res.arrayBuffer();
@@ -137,7 +140,7 @@ function joined(rel) {
       for (let i = 1; i <= n; i++) {
         let bytes = null;
         for (let attempt = 0; attempt < 5 && !bytes; attempt++) {
-          try { const r = await fetch(BASE + rel.split("/").map(encodeURIComponent).join("/") + ".part" + i); if (!r.ok) throw new Error(String(r.status)); bytes = new Uint8Array(await r.arrayBuffer()); }
+          try { const r = await fetch((CFG.alt && attempt % 2 === 1 ? CFG.alt : BASE) + rel.split("/").map(encodeURIComponent).join("/") + ".part" + i); if (!r.ok) throw new Error(String(r.status)); bytes = new Uint8Array(await r.arrayBuffer()); }
           catch (e) { if (attempt === 4) throw e; await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
         }
         await w.write(bytes);
