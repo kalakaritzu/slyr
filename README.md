@@ -21,23 +21,6 @@ slyr collects web ports of PC, console and mobile games in one place. Browse the
 keyword, filter by category, and start a game in the same tab. It works on Chromebooks, Windows, macOS, Linux
 and phones, and it can be installed as an app from the browser.
 
-Featured titles include Mario Kart Wii, Geometry Dash, Subnautica, Minion Rush, Pixel Gun 3D, Garfield Kart,
-Nidhogg, The Battle Cats, Quake, Half-Life, Minecraft, Hollow Knight, Stardew Valley, Balatro, Cuphead, ULTRAKILL,
-Five Nights at Freddy's, Sonic and Undertale.
-
-<table>
-  <tr>
-    <td><a href="https://slyr.pages.dev/ports/mariokartwii/"><img src="thumbs/mariokartwii.jpg" alt="Mario Kart Wii" width="260"></a></td>
-    <td><a href="https://slyr.pages.dev/ports/geometrydash/"><img src="thumbs/geometrydash.jpg" alt="Geometry Dash" width="260"></a></td>
-    <td><a href="https://slyr.pages.dev/ports/subnautica/"><img src="thumbs/subnautica.jpg" alt="Subnautica" width="260"></a></td>
-  </tr>
-  <tr>
-    <td><a href="https://slyr.pages.dev/ports/minionrush/"><img src="thumbs/minionrush.jpg" alt="Minion Rush" width="260"></a></td>
-    <td><a href="https://slyr.pages.dev/ports/pixelgun3d/"><img src="thumbs/pixelgun3d.jpg" alt="Pixel Gun 3D" width="260"></a></td>
-    <td><a href="https://slyr.pages.dev/ports/garfieldkart/"><img src="thumbs/garfieldkart.jpg" alt="Garfield Kart" width="260"></a></td>
-  </tr>
-</table>
-
 ## Features
 
 - **Search and categories.** Results update as you type and match names, abbreviations and keywords. Categories
