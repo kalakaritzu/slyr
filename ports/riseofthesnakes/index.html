@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Raft</title>
+<title>LEGO Ninjago: Rise of the Snakes</title>
 <style>html,body{margin:0;height:100%;background:#000;color:#fff;font:16px system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 20px}</style>
 </head>
 <body>
@@ -17,7 +17,7 @@
     await navigator.serviceWorker.register("sw.js", { scope: "./" });
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 3000); });
-    location.replace("./");
+    location.replace("Ninjago.html");
   } catch (err) { msg.textContent = "Could not start the game: " + (err && err.message || err); }
 })();
 </script>
